@@ -10,6 +10,7 @@
 | 本地 Qwen-Image（`sd-server`） | 新增 `qwen-image` 协议适配器，直接走原生异步任务接口 | 否 |
 | 本地 MiniMax-H3（ComfyUI `qf20`） | 新增 `local-h3-video` 协议适配器，走 ComfyUI `/prompt` → `/history` → `/view` | 否 |
 | 本地 AudioCPP（TTS） | 新增 `openai-audio` 协议适配器，走 OpenAI 风格 `/v1/audio/speech` | 否 |
+| OpenCode Go 文本网关（`deepseek-v4.1-flash`） | 新增 `opencode` 服务商与文本模型，复用 `openai-compatible-text` 客户端 | 否 |
 
 没有修改 Qwen、H3、AudioCPP 的服务端协议；业务任务、余额预冻结/结算、统一轮询、素材归档全部沿用 AID 原有链路。
 
@@ -52,6 +53,9 @@ Base64 返回；`query()` 不会被调度（`usesSynchronousExecution=true`）�
 - 本地服务只需在 AID 运行环境可达的前提下配置服务商 `base_url`；若 AID 运行在容器内而模型只监听宿主机回环地址，
   应使用仅绑定 Docker 网关的临时转发，不要把模型端口改为公网监听。
 - 后台连通性测试要求模型存在非空 `api_key` 字段；本地服务可填任意占位值，适配器按服务实际鉴权要求决定是否发送。
+- 文本模型：`protocol=openai-compatible-text`，`base_url` 只填网关 origin（不能带路径），模型
+  `api_suffix` 填完整推理路径，`extra_headers` 配 `x-opencode-session`（该网关必须带会话头，值与创建模型时一致即可）；
+  并将模型 ID 追加进 `aid_ai_model_func_config` 的文本模型池，否则项目级场景解析会报“模型未配置”。
 
 ## 3. 已核验结果
 
@@ -67,11 +71,14 @@ Base64 返回；`query()` 不会被调度（`usesSynchronousExecution=true`）�
 | AID 后台模型测试：Agnes Image 2.0 Flash | 成功，走 `agnes-image` 既有实现 |
 | AID 后台模型测试：Agnes Video 2.5 | 请求成功到达 Agnes，但返回 `HTTP 403 insufficient_user_quota`（账户余额为 0）；等待充值后复测 |
 | 直接 API 冒烟：Agnes Video 2.5 | 2026-12-16 直接调用 4 秒 720P 文本模式并轮询至 `completed`，确认协议映射正确 |
+| AID 文本模型连通性 + 实际任务 | `deepseek-v4.1-flash` 返回 `OK`，用户侧文本任务成功；后续小说改编剧本与分镜脚本生成均走该模型 |
+| 四类固定样片全流程 | 赛博朋克/动漫/末日/现实电影均完成素材提取→形态设定→分镜脚本→分镜图→H3 视频→本地 TTS 配音→本地 FFmpeg 合成导出；详见 `deploy/lab/samples.md` |
+| 本地 TTS 批量配音 | 分镜台词按角色绑定解析到 AudioCPP `sumi` 音色，TTS 合成视频并由 FFmpeg 贴回，最终成片导出成功 |
+| 已修复的首帧读取链路 | 平台下发的完整本站素材 URL 会先归一化回 `/profile` 本地路径再读取，避免私网/回环资源地址被 SSRF 策略拒绝；真实分镜视频任务验证通过 |
 
 ## 4. 待完成与已知边界
 
-- 全流程仍需一个文本大模型 provider 才能完成“小说→剧本→角色/场景→分镜”文本阶段；本机已部署的
-  Qwen-Image / H3 / AudioCPP 不含文本生成模型。
-- 首帧图生视频已通过后台模型测试验证；尚未在“分镜→视频”批量任务内验证平台素材 URL 的传递；本地 H3 只支持单首帧输入，尾帧/多参考图会明确拒绝。
+- 首帧图生视频已在“分镜→视频”完整任务内验证；本地 H3 只支持单首帧输入，尾帧/多参考图会明确拒绝。
 - Agnes 视频 2.5 的付费调用受账户余额限制；能力与计费按 2026-12 官方文档更新，Image 2.0 Flash 的定价仍沿用仓库既有低价策略，未擅自改成 0。
-- 后续需要在 AID 中完成归档平台流程基线、固定样例对照评分与提示词/分镜/Agent 改进，再以独立 commit 提交。
+- 当前文本模型未声明图像输入，样片评分为流程、技术指标、分镜结构与 Prompt 质量分，不包含视觉审美主观分。
+- 分镜 Agent 的场景引用遗漏（末日第 14 镜）、现实电影分镜数膨胀、旁白进入配音/字幕链路等问题及已做的 prompt 改进见 `deploy/lab/samples.md`。
