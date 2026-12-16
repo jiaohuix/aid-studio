@@ -88,6 +88,12 @@ CLAUDE.md
 /deploy/docker/.middleware.env
 /deploy/docker/.middleware.env.*
 
+# Local isolated lab deployment state (never commit credentials or generated media)
+/deploy/lab/.env
+/deploy/lab/.env.*
+!/deploy/lab/.env.example
+/deploy/lab/state/
+
 # 根目录排查记录与智能体对话草稿不得入库
 /temp.txt
 /音画能力的部分.txt

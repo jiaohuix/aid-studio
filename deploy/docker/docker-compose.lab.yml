@@ -1,0 +1,43 @@
+# ============================================================================
+# AID 隔离测试实例的 Compose 覆盖文件（仅本地实验使用）。
+#
+# 与 deploy/docker/docker-compose.yml 叠加使用，不改动原文件：
+#   docker compose --env-file /path/to/lab.env \
+#     -f deploy/docker/docker-compose.yml \
+#     -f deploy/docker/docker-compose.lab.yml up -d
+#
+# 该覆盖只做三件事：换 Compose project/容器名、换运行时镜像、禁用在线升级器。
+# 端口、数据目录、数据库名与口令全部来自外部 lab.env（不入 Git）。
+# ============================================================================
+name: ${COMPOSE_PROJECT_NAME:-aid-lab}
+
+services:
+  mysql:
+    container_name: ${COMPOSE_PROJECT_NAME:-aid-lab}-mysql
+
+  redis:
+    container_name: ${COMPOSE_PROJECT_NAME:-aid-lab}-redis
+
+  aid-server:
+    container_name: ${COMPOSE_PROJECT_NAME:-aid-lab}-server
+    image: ${AID_SERVER_IMAGE:-aid-lab/runtime:17-ffmpeg}
+
+  aid-web:
+    container_name: ${COMPOSE_PROJECT_NAME:-aid-lab}-web
+
+  nginx:
+    container_name: ${COMPOSE_PROJECT_NAME:-aid-lab}-nginx
+
+  nginx-https:
+    container_name: ${COMPOSE_PROJECT_NAME:-aid-lab}-nginx-https
+
+  rocketmq-nameserver:
+    container_name: ${COMPOSE_PROJECT_NAME:-aid-lab}-rocketmq-nameserver
+
+  rocketmq-broker:
+    container_name: ${COMPOSE_PROJECT_NAME:-aid-lab}-rocketmq-broker
+
+  # 在线升级器会操作宿主机 Docker 与升级状态目录，测试实例默认不启动。
+  aid-updater:
+    container_name: ${COMPOSE_PROJECT_NAME:-aid-lab}-updater
+    profiles: ["updater"]

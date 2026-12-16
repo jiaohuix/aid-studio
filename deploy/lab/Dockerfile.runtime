@@ -1,0 +1,26 @@
+# AID 测试实例的最小运行镜像。
+# 正式部署由 deploy/aid.sh 生成带校验的 Oracle JDK/FFmpeg/字体镜像；
+# 这里只用于隔离的本地实验实例，复用发行版 OpenJDK 17、FFmpeg 与 Noto CJK。
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    TZ=Asia/Shanghai \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        curl \
+        ffmpeg \
+        fonts-noto-cjk \
+        openjdk-17-jre-headless \
+    && rm -rf /var/lib/apt/lists/*
+
+# 复用 AID 默认的受管路径，避免为测试实例改写数据库中的 ffmpeg/字体配置。
+RUN mkdir -p /opt/aid-ffmpeg/current /opt/aid-fonts/current \
+    && ln -sf /usr/bin/ffmpeg /opt/aid-ffmpeg/current/ffmpeg \
+    && ln -sf /usr/bin/ffprobe /opt/aid-ffmpeg/current/ffprobe \
+    && ln -sf /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc /opt/aid-fonts/current/aid-cjk-font
+
+WORKDIR /app
