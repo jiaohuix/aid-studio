@@ -21,7 +21,11 @@ import java.util.Set;
 /** Agnes Video 2.5 多模态请求组装与任务落库前校验。 */
 public final class AgnesVideo25RequestBuilder {
 
-    private static final Set<String> STANDARD_SIZES = Set.of("720P", "960P", "2K");
+    /**
+     * Agnes Video 2.5 官方分辨率档位（2026-12 文档）：
+     * 720P、1080P、1K（固定 1024x1024）与 2K。
+     */
+    private static final Set<String> STANDARD_SIZES = Set.of("720P", "1080P", "1K", "2K");
     private static final Set<String> FLASH_SIZES = Set.of("720P");
     private static final Set<String> RATIOS = Set.of("21:9", "16:9", "4:3", "1:1", "3:4", "9:16");
     private static final Set<String> MODES = Set.of("text", "keyframe", "reference");
