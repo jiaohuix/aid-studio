@@ -27,6 +27,13 @@ services:
 
   nginx:
     container_name: ${COMPOSE_PROJECT_NAME:-aid-lab}-nginx
+    # The source checkout tracks docker-start.sh as a non-executable file, so the
+    # stock entrypoint's /docker-entrypoint.d hook skips it. Execute it explicitly
+    # in the lab instance so /healthz, /profile and the admin port are configured.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - sh /docker-entrypoint.d/15-aid-managed.sh && exec nginx -g 'daemon off;'
 
   nginx-https:
     container_name: ${COMPOSE_PROJECT_NAME:-aid-lab}-nginx-https
