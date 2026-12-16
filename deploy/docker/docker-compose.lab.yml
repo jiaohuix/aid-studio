@@ -41,3 +41,11 @@ services:
   aid-updater:
     container_name: ${COMPOSE_PROJECT_NAME:-aid-lab}-updater
     profiles: ["updater"]
+
+# 宿主 Docker 默认地址池可能已被其他项目占满；实验实例使用显式且独立的网段。
+networks:
+  default:
+    name: ${COMPOSE_PROJECT_NAME:-aid-lab}_default
+    ipam:
+      config:
+        - subnet: ${AID_LAB_SUBNET:-10.99.0.0/24}

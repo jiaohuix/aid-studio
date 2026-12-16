@@ -3,12 +3,18 @@
 # 这里只用于隔离的本地实验实例，复用发行版 OpenJDK 17、FFmpeg 与 Noto CJK。
 FROM ubuntu:24.04
 
+ARG APT_MIRROR=archive.ubuntu.com
+
 ENV DEBIAN_FRONTEND=noninteractive \
     TZ=Asia/Shanghai \
     LANG=C.UTF-8 \
     LC_ALL=C.UTF-8
 
-RUN apt-get update \
+RUN sed -i \
+        -e "s|http://archive.ubuntu.com/ubuntu|http://${APT_MIRROR}/ubuntu|g" \
+        -e "s|http://security.ubuntu.com/ubuntu|http://${APT_MIRROR}/ubuntu|g" \
+        /etc/apt/sources.list.d/ubuntu.sources \
+    && apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
         curl \
