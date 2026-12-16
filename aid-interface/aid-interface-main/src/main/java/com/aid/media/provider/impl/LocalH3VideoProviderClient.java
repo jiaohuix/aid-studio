@@ -317,7 +317,27 @@ public class LocalH3VideoProviderClient implements VideoProviderClient {
                 }
             }
         }
-        MediaBytesFetcher.Content content = MediaBytesFetcher.fetch(source, MAX_IMAGE_BYTES, 120_000);
+        // Platform storyboards hand us the fully qualified public URL of a managed asset.
+        // PublicMediaHttp deliberately rejects private/loopback destinations, while the
+        // upload itself is already a local file. Normalize a site URL back to its managed
+        // /profile path and let MediaBytesFetcher read the authorized local upload.
+        String fetchSource = source;
+        if (source.startsWith("http://") || source.startsWith("https://")) {
+            String relative = mediaUrlResolver.toRelativePath(source);
+            if (relative != null && relative.startsWith("/profile/")) {
+                fetchSource = relative;
+            } else {
+                try {
+                    String path = URI.create(source).getPath();
+                    if (path != null && path.startsWith("/profile/")) {
+                        fetchSource = path;
+                    }
+                } catch (IllegalArgumentException ignored) {
+                    // Not a syntactically valid URL; MediaBytesFetcher will report it as unreadable.
+                }
+            }
+        }
+        MediaBytesFetcher.Content content = MediaBytesFetcher.fetch(fetchSource, MAX_IMAGE_BYTES, 120_000);
         if ((content.isEmpty() || content.truncated()) && source.startsWith("/")) {
             String full = mediaUrlResolver.toFullUrl(source);
             if (StrUtil.isNotBlank(full) && !full.equals(source)) {
@@ -325,6 +345,8 @@ public class LocalH3VideoProviderClient implements VideoProviderClient {
             }
         }
         if (content.isEmpty() || content.truncated()) {
+            log.warn("Local H3 first frame fetch failed, localUpload={}, httpStatus={}, failureKind={}, truncated={}",
+                    fetchSource.startsWith("/profile/"), content.httpStatus(), content.failureKind(), content.truncated());
             throw new ServiceException("首帧素材读取失败");
         }
         return content.bytes();
