@@ -46,6 +46,9 @@ Base64 返回；`query()` 不会被调度（`usesSynchronousExecution=true`）�
 - H3 模型：`protocol=local-h3-video`、`api_suffix=/prompt`；`capability_json.sceneRules` 声明 `textToVideo` 与
   `imageToVideo`（`imageToVideo` 需 `allowedInputs:["text","firstFrame"]` 且必选首帧）。默认工作流限制为
   832×480、124 帧、24 fps、5 秒、16:9；当前适配器暂不支持尾帧、参考视频与参考音频。
+  H3 是音画同出模型：`capability_json` 根节点必须声明 `supportsAudio:true`、`defaultAudio:true`，否则 AID 会按
+  无声视频模型处理并可能走批量 TTS 配音。适配器默认保留 H3 原生音轨；显式 `audio=false` 时省略 AudioVAE 与
+  `CreateVideo.audio` 分支（对应 CLI `--no-audio`）。默认音画同出路线不要再调用 `/storyboard/generate/audio/batch`。
 - TTS 模型：`protocol=openai-audio`、`api_suffix=/v1/audio/speech`，真实模型编码填 AudioCPP 注册的
   `qwen3-base` / `qwen3-voicedesign`；`capability_json` 至少包含
   `ttsTextRequired:true`、`ttsVoiceRequired:true`、`audioFormatOptions:["wav"]`、`defaultAudioFormat:"wav"`。
@@ -61,7 +64,7 @@ Base64 返回；`query()` 不会被调度（`usesSynchronousExecution=true`）�
 
 | 检查 | 结果 |
 | --- | --- |
-| 单元测试（Agnes 尺寸白名单、Qwen 尺寸解析、H3 参数校验、音频语言映射） | 12 个测试全部通过 |
+| 单元测试（Agnes 尺寸白名单、Qwen 尺寸解析、H3 参数校验与音频分支、音频语言映射） | 13 个测试全部通过 |
 | AID 后台模型测试：本地 Qwen-Image | 成功生成 832×480 图片；Qwen 日志确认使用 8 步采样，约 16 s |
 | AID 后台模型测试：本地 H3 文生视频 | 成功生成 832×480 / 124 帧视频，约 60 s 内完成 |
 | AID 后台模型测试：本地 H3 首帧图生视频 | 使用公开首帧 URL 成功生成视频（上传首帧、构图与取件链路通过） |
@@ -72,8 +75,10 @@ Base64 返回；`query()` 不会被调度（`usesSynchronousExecution=true`）�
 | AID 后台模型测试：Agnes Video 2.5 | 请求成功到达 Agnes，但返回 `HTTP 403 insufficient_user_quota`（账户余额为 0）；等待充值后复测 |
 | 直接 API 冒烟：Agnes Video 2.5 | 2026-12-16 直接调用 4 秒 720P 文本模式并轮询至 `completed`，确认协议映射正确 |
 | AID 文本模型连通性 + 实际任务 | `deepseek-v4.1-flash` 返回 `OK`，用户侧文本任务成功；后续小说改编剧本与分镜脚本生成均走该模型 |
-| 四类固定样片全流程 | 赛博朋克/动漫/末日/现实电影均完成素材提取→形态设定→分镜脚本→分镜图→H3 视频→本地 TTS 配音→本地 FFmpeg 合成导出；详见 `deploy/lab/samples.md` |
-| 本地 TTS 批量配音 | 分镜台词按角色绑定解析到 AudioCPP `sumi` 音色，TTS 合成视频并由 FFmpeg 贴回，最终成片导出成功 |
+| 四类固定样片全流程 | 赛博朋克/动漫/末日/现实电影均完成素材提取→形态设定→分镜脚本→分镜图→H3 原生音画视频→本地 FFmpeg 导出；P0 已移除错误叠加的 TTS，四部成片用原始 H3 音轨重导；详见 `deploy/lab/samples.md` |
+| 本地 TTS 批量配音 | 仅作为初版错误路线排查/适配器验证：曾按角色绑定到 AudioCPP `sumi` 合成并贴回；P0 已软删除该批 TTS 音频记录、取消配音成片选中，最终样片不使用 TTS |
+| H3 原生音轨路由 | 能力声明 `supportsAudio/defaultAudio` 后，分镜视频报价对默认、`generateAudio=true`、`generateAudio=false` 三种请求均返回成功；`LocalH3VideoProviderClient` 新增 audio 分支测试通过；四部成片全片解码零错误 |
+| H3 提示词控制试验（3 个新视频） | 正确 I2VA 三段式 + `(S1)` + `<d>[Chinese]` 后：B 台词 ASR 命中、无对白对照无人声、短句 A 仍不匹配；三条均带 5.17s 原生音轨；证明提示词控制存在但非 100%，详见实验目录 `prompt-control-test` 与 `samples.md` |
 | 已修复的首帧读取链路 | 平台下发的完整本站素材 URL 会先归一化回 `/profile` 本地路径再读取，避免私网/回环资源地址被 SSRF 策略拒绝；真实分镜视频任务验证通过 |
 
 ## 4. 待完成与已知边界
@@ -82,3 +87,5 @@ Base64 返回；`query()` 不会被调度（`usesSynchronousExecution=true`）�
 - Agnes 视频 2.5 的付费调用受账户余额限制；能力与计费按 2026-12 官方文档更新，Image 2.0 Flash 的定价仍沿用仓库既有低价策略，未擅自改成 0。
 - 当前文本模型未声明图像输入，样片评分为流程、技术指标、分镜结构与 Prompt 质量分，不包含视觉审美主观分。
 - 分镜 Agent 的场景引用遗漏（末日第 14 镜）、现实电影分镜数膨胀、旁白进入配音/字幕链路等问题及已做的 prompt 改进见 `deploy/lab/samples.md`。
+- H3 原生对白只达到“提示词可控但非确定性”：短句/咬字会失败，缺失或漂移对白必须由后续 QC/提示词迭代处理；不能用 TTS 兜底后叠在原声上。
+- 参考音频、音色克隆、H3 `ref_audios` 与后续参考音频复用本轮明确不做，规划见 `deploy/lab/future-reference-audio.md`。
