@@ -10,7 +10,9 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LocalH3VideoProviderClientTest {
 
@@ -49,6 +51,27 @@ class LocalH3VideoProviderClientTest {
         Map<String, Object> options = (Map<String, Object>) request.getOptions();
         options.put("referenceImages", List.of("/profile/upload/frame.png", "/profile/upload/other.png"));
         assertThrows(ServiceException.class, () -> client.validateRequest(model(), request, false));
+    }
+
+    @Test
+    void omitsAudioBranchOnlyWhenAudioIsExplicitlyDisabled() {
+        MediaVideoGenerateRequest withAudio = request("480P", "16:9", 5, null);
+        Map<String, Object> audioGraph = LocalH3VideoProviderClient.buildGraph(withAudio, null);
+        assertTrue(audioGraph.containsKey("7"));
+        assertTrue(audioGraph.containsKey("17"));
+        assertTrue(inputs(audioGraph, "18").containsKey("audio"));
+
+        MediaVideoGenerateRequest silent = request("480P", "16:9", 5, null);
+        silent.setAudio(false);
+        Map<String, Object> silentGraph = LocalH3VideoProviderClient.buildGraph(silent, null);
+        assertFalse(silentGraph.containsKey("7"));
+        assertFalse(silentGraph.containsKey("17"));
+        assertFalse(inputs(silentGraph, "18").containsKey("audio"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> inputs(Map<String, Object> graph, String nodeId) {
+        return (Map<String, Object>) ((Map<String, Object>) graph.get(nodeId)).get("inputs");
     }
 
     private static AiModelConfigVo model() {

@@ -369,7 +369,7 @@ public class LocalH3VideoProviderClient implements VideoProviderClient {
         return ".png";
     }
 
-    private static Map<String, Object> buildGraph(MediaVideoGenerateRequest request, String imageName) {
+    static Map<String, Object> buildGraph(MediaVideoGenerateRequest request, String imageName) {
         Map<String, Object> options = request.getOptions() == null ? Map.of() : request.getOptions();
         String model = firstText(options, "h3Model", DEFAULT_MODEL);
         String encoder = firstText(options, "h3Encoder", DEFAULT_ENCODER);
@@ -378,6 +378,11 @@ public class LocalH3VideoProviderClient implements VideoProviderClient {
         int steps = intOption(options, "steps", "h3Steps", DEFAULT_STEPS);
         long seed = longOption(options, "seed", ThreadLocalRandom.current().nextLong(1, 1_000_000_000L));
         String prefix = "aid_h3_" + UUID.randomUUID().toString().replace("-", "");
+        // H3 generates picture and sound jointly. AID bypasses its TTS dubbing
+        // fallback when the model declares supportsAudio; only an explicit
+        // audio=false request omits the audio branch (mirrors the CLI --no-audio
+        // workflow). Default/null keeps the native soundtrack.
+        boolean generateAudio = !Boolean.FALSE.equals(request.getAudio());
 
         Map<String, Map<String, Object>> graph = new LinkedHashMap<>();
         Map<String, Object> loader = new LinkedHashMap<>();
@@ -396,7 +401,10 @@ public class LocalH3VideoProviderClient implements VideoProviderClient {
         graph.put("4", node("CLIPLoader", mapOf(
                 "clip_name", encoder, "type", "minimax", "device", "default")));
         graph.put("6", node("VAELoader", mapOf("vae_name", videoVae)));
-        graph.put("7", node("VAELoader", mapOf("vae_name", audioVae)));
+        if (generateAudio)
+        {
+            graph.put("7", node("VAELoader", mapOf("vae_name", audioVae)));
+        }
         Map<String, Object> conditioning = new LinkedHashMap<>();
         conditioning.put("clip", ref("4"));
         conditioning.put("vae", ref("6"));
@@ -418,9 +426,18 @@ public class LocalH3VideoProviderClient implements VideoProviderClient {
                 "noise", ref("11"), "guider", ref("14"), "sampler", ref("12"),
                 "sigmas", ref("13"), "latent_image", ref("10", 1))));
         graph.put("16", node("VAEDecode", mapOf("samples", ref("15"), "vae", ref("6"))));
-        graph.put("17", node("VAEDecodeAudio", mapOf("samples", ref("15"), "vae", ref("7"))));
-        graph.put("18", node("CreateVideo", mapOf(
-                "images", ref("16"), "fps", DEFAULT_FPS, "audio", ref("17"))));
+        if (generateAudio)
+        {
+            graph.put("17", node("VAEDecodeAudio", mapOf("samples", ref("15"), "vae", ref("7"))));
+        }
+        Map<String, Object> createVideo = new LinkedHashMap<>();
+        createVideo.put("images", ref("16"));
+        createVideo.put("fps", DEFAULT_FPS);
+        if (generateAudio)
+        {
+            createVideo.put("audio", ref("17"));
+        }
+        graph.put("18", node("CreateVideo", createVideo));
         graph.put("19", node("SaveVideo", mapOf(
                 "video", ref("18"), "filename_prefix", prefix, "format", "mp4", "codec", "h264")));
         // 保持与 ComfyUI API 格式一致的原始 Map 结构。
